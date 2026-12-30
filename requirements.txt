@@ -1,0 +1,9 @@
+streamlit
+python-dotenv
+requests
+openai
+langchain>=1.0
+langchain-openai
+langchain-mcp-adapters
+mcp
+reportlab
