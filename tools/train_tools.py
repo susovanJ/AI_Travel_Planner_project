@@ -36,6 +36,23 @@ def find_codes(place):
     if place.isupper() and len(place) <= 4:
         return [place]   # user typed a station code
 
+    # ask OpenAI for the station codes, so that any place works
+    try:
+        answer = OpenAI().responses.create(
+            model="gpt-4.1-mini",
+            input=(
+                f"Indian Railways station codes for {place}. Give up to 4 main stations. "
+                "If the place has no station, give the nearest big station. "
+                "Answer only the codes separated by commas."
+            ),
+        ).output_text
+        codes = [c.strip().upper() for c in answer.split(",")
+                 if c.strip().isalpha() and len(c.strip()) <= 5]
+        if codes:
+            return codes[:4]
+    except Exception as e:
+        print("Station code error:", type(e).__name__, file=sys.stderr)
+
     body = call_api("/stations/search", {"q": place, "limit": 3})
     if not body["success"]:
         print("Station search error:", body["error"], file=sys.stderr)
@@ -112,7 +129,7 @@ def one_way(from_codes, to_codes, date):
     result = f"Total options found: {len(trains)}\n"
     number = 1
 
-    for train in trains.values():
+    for train in list(trains.values())[:3]:   # only 3, so it is faster
         src = train["from_station_code"]
         dst = train["to_station_code"]
 
@@ -149,27 +166,40 @@ def search_trains(source: str, destination: str, date: str, return_date: str = "
     to_codes = find_codes(destination)
 
     result = f"GOING: {source} to {destination}\n"
-    result += one_way(from_codes, to_codes, date)
+    going = one_way(from_codes, to_codes, date)
+    # no direct train: search the web, which can also show where to change
+    if "Total options found" not in going:
+        going += "From web search (please check on IRCTC):\n"
+        going += search_world_trains(source, destination, date) + "\n"
+    result += going
 
     if return_date.strip():
         result += f"\nRETURN: {destination} to {source}\n"
-        result += one_way(to_codes, from_codes, return_date)
+        back = one_way(to_codes, from_codes, return_date)
+        if "Total options found" not in back:
+            back += "From web search (please check on IRCTC):\n"
+            back += search_world_trains(destination, source, return_date) + "\n"
+        result += back
 
     return result
 
 # Trains outside India: RailCore has no data, so search the web
 def search_world_trains(source: str, destination: str, date: str):
     """Search trains outside India on the web. Date format YYYY-MM-DD."""
-    response = OpenAI().responses.create(
-        model="gpt-4.1-mini",
-        tools=[{"type": "web_search"}],
-        input=(
-            f"Trains from {source} to {destination} on {date}. "
-            "If you cannot go by train, answer only 'No train found'. "
-            "Otherwise show each option: train name, departure station and time, "
-            "arrival station and time, fare per person in Indian rupees, and the "
-            "official booking website. If there is no direct train, show where to change. "
-            "Write 'not found' for unknown details. Never guess. Answer in English."
-        ),
-    )
+    try:
+        response = OpenAI().responses.create(
+            model="gpt-4.1-mini",
+            tools=[{"type": "web_search"}],
+            input=(
+                f"Trains from {source} to {destination} on {date}. "
+                "If you cannot go by train, answer only 'No train found'. "
+                "Otherwise show each option: train name, departure station and time, "
+                "arrival station and time, fare per person in Indian rupees, and the "
+                "official booking website. If there is no direct train, show where to change. "
+                "Write 'not found' for unknown details. Never guess. Answer in English."
+            ),
+        )
+    except Exception as e:
+        return f"Error: train search failed ({type(e).__name__})"
+
     return response.output_text
