@@ -1,4 +1,5 @@
 """UI for TravelMate AI. Run: streamlit run app.py"""
+import os
 import time
 import streamlit as st
 from agent.travel_agent import run_agent   # also loads .env and adds the project folder
@@ -11,6 +12,13 @@ st.set_page_config(
 
 st.session_state.setdefault("history", [])    # messages for the agent
 st.session_state.setdefault("messages", [])   # messages shown on screen
+
+# Put Streamlit Secrets into environment variables (no secrets file on your PC is fine)
+try:
+    for name, value in st.secrets.items():
+        os.environ[name] = str(value)
+except FileNotFoundError:
+    pass
 
 # ---------- Sidebar ----------
 with st.sidebar:

@@ -1,6 +1,8 @@
 import asyncio
+import os
 import sys
 
+from datetime import date
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -23,7 +25,8 @@ async def ask_agent(messages):
         "travel": {
             "command": sys.executable,
             "args": [str(ROOT / "mcp" / "mcp_server.py")],
-            "transport": "stdio"
+            "transport": "stdio",
+            "env": dict(os.environ)   # send the API keys to the MCP server
         }
     })
 
@@ -39,7 +42,7 @@ async def ask_agent(messages):
         agent = create_agent(
             model=llm, 
             tools=tools, 
-            system_prompt=SYSTEM_PROMPT
+            system_prompt=SYSTEM_PROMPT + f"\nToday is {date.today()}."
         )
 
         response = await agent.ainvoke(
